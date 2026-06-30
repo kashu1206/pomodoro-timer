@@ -1,0 +1,514 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ポモドーロタイマー</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --work-color: #e74c3c;
+      --break-color: #27ae60;
+      --long-break-color: #2980b9;
+    }
+
+    body {
+      font-family: 'Segoe UI', system-ui, sans-serif;
+      background: #1a1a2e;
+      color: #eee;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 2rem;
+    }
+
+    h1 {
+      font-size: 1.4rem;
+      letter-spacing: 0.2em;
+      opacity: 0.7;
+      text-transform: uppercase;
+    }
+
+    /* Mode tabs */
+    .tabs {
+      display: flex;
+      gap: 0.5rem;
+      background: rgba(255,255,255,0.06);
+      padding: 0.4rem;
+      border-radius: 2rem;
+    }
+
+    .tab {
+      padding: 0.4rem 1.1rem;
+      border-radius: 1.5rem;
+      border: none;
+      background: transparent;
+      color: #aaa;
+      cursor: pointer;
+      font-size: 0.85rem;
+      transition: all 0.2s;
+    }
+
+    .tab.active {
+      background: var(--accent);
+      color: #fff;
+      font-weight: 600;
+    }
+
+    /* Timer ring */
+    .ring-container {
+      position: relative;
+      width: 260px;
+      height: 260px;
+    }
+
+    svg.ring {
+      transform: rotate(-90deg);
+      width: 260px;
+      height: 260px;
+    }
+
+    .ring-bg { fill: none; stroke: rgba(255,255,255,0.08); stroke-width: 12; }
+    .ring-fill {
+      fill: none;
+      stroke: var(--accent);
+      stroke-width: 12;
+      stroke-linecap: round;
+      transition: stroke-dashoffset 1s linear, stroke 0.4s;
+    }
+
+    .timer-display {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      text-align: center;
+    }
+
+    .time {
+      font-size: 4rem;
+      font-weight: 700;
+      letter-spacing: 0.05em;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .session-label {
+      font-size: 0.8rem;
+      opacity: 0.5;
+      margin-top: 0.2rem;
+      letter-spacing: 0.1em;
+    }
+
+    /* Controls */
+    .controls {
+      display: flex;
+      gap: 1rem;
+      align-items: center;
+    }
+
+    .btn {
+      border: none;
+      border-radius: 50%;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: transform 0.1s, opacity 0.2s;
+    }
+
+    .btn:active { transform: scale(0.93); }
+
+    .btn-main {
+      width: 72px;
+      height: 72px;
+      background: var(--accent);
+      font-size: 1.8rem;
+      color: #fff;
+      box-shadow: 0 4px 20px rgba(0,0,0,0.4);
+    }
+
+    .btn-sm {
+      width: 44px;
+      height: 44px;
+      background: rgba(255,255,255,0.1);
+      font-size: 1.1rem;
+      color: #ccc;
+    }
+
+    .btn-sm:hover { background: rgba(255,255,255,0.18); }
+
+    /* Sessions dots */
+    .sessions {
+      display: flex;
+      gap: 0.5rem;
+    }
+
+    .dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: rgba(255,255,255,0.15);
+      transition: background 0.3s;
+    }
+
+    .dot.done { background: var(--accent); }
+
+    /* Settings panel */
+    .settings-toggle {
+      background: none;
+      border: none;
+      color: #666;
+      cursor: pointer;
+      font-size: 1.2rem;
+      transition: color 0.2s;
+    }
+
+    .settings-toggle:hover { color: #ccc; }
+
+    .settings {
+      background: rgba(255,255,255,0.06);
+      border-radius: 1rem;
+      padding: 1.2rem 1.6rem;
+      display: none;
+      flex-direction: column;
+      gap: 0.8rem;
+      width: 280px;
+    }
+
+    .settings.open { display: flex; }
+
+    .settings h3 {
+      font-size: 0.8rem;
+      text-transform: uppercase;
+      letter-spacing: 0.15em;
+      opacity: 0.5;
+      margin-bottom: 0.2rem;
+    }
+
+    .setting-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 0.9rem;
+    }
+
+    .setting-row input[type=number] {
+      width: 60px;
+      background: rgba(255,255,255,0.1);
+      border: 1px solid rgba(255,255,255,0.15);
+      border-radius: 0.4rem;
+      color: #eee;
+      padding: 0.25rem 0.5rem;
+      font-size: 0.9rem;
+      text-align: center;
+    }
+
+    .setting-row input[type=checkbox] {
+      width: 18px;
+      height: 18px;
+      cursor: pointer;
+      accent-color: var(--accent);
+    }
+
+    /* History */
+    .history {
+      font-size: 0.75rem;
+      opacity: 0.45;
+      text-align: center;
+    }
+  </style>
+</head>
+<body>
+
+<h1>🍅 ポモドーロ</h1>
+
+<div class="tabs">
+  <button class="tab active" data-mode="work">集中</button>
+  <button class="tab" data-mode="break">休憩</button>
+  <button class="tab" data-mode="longBreak">長い休憩</button>
+</div>
+
+<div class="ring-container">
+  <svg class="ring" viewBox="0 0 260 260">
+    <circle class="ring-bg" cx="130" cy="130" r="114"/>
+    <circle class="ring-fill" id="ringFill" cx="130" cy="130" r="114"/>
+  </svg>
+  <div class="timer-display">
+    <div class="time" id="timeDisplay">25:00</div>
+    <div class="session-label" id="sessionLabel">セッション 1</div>
+  </div>
+</div>
+
+<div class="controls">
+  <button class="btn btn-sm" id="resetBtn" title="リセット">↺</button>
+  <button class="btn btn-main" id="startBtn">▶</button>
+  <button class="btn btn-sm" id="skipBtn" title="スキップ">⏭</button>
+</div>
+
+<div class="sessions" id="sessionDots"></div>
+
+<button class="settings-toggle" id="settingsToggle">⚙ 設定</button>
+
+<div class="settings" id="settingsPanel">
+  <h3>時間 (分)</h3>
+  <div class="setting-row">
+    <label>集中時間</label>
+    <input type="number" id="workMin" value="25" min="1" max="60">
+  </div>
+  <div class="setting-row">
+    <label>休憩時間</label>
+    <input type="number" id="breakMin" value="5" min="1" max="30">
+  </div>
+  <div class="setting-row">
+    <label>長い休憩</label>
+    <input type="number" id="longBreakMin" value="15" min="1" max="60">
+  </div>
+  <div class="setting-row">
+    <label>セッション数 / サイクル</label>
+    <input type="number" id="sessionsPerCycle" value="4" min="2" max="8">
+  </div>
+  <div class="setting-row">
+    <label>通知</label>
+    <input type="checkbox" id="notifyCheck" checked>
+  </div>
+  <div class="setting-row">
+    <label>サウンド</label>
+    <input type="checkbox" id="soundCheck" checked>
+  </div>
+</div>
+
+<div class="history" id="historyText"></div>
+
+<script>
+const CIRCUMFERENCE = 2 * Math.PI * 114;
+
+const state = {
+  mode: 'work',
+  running: false,
+  remaining: 0,
+  total: 0,
+  timer: null,
+  session: 1,
+  completedToday: 0,
+};
+
+const cfg = () => ({
+  work: parseInt(document.getElementById('workMin').value) * 60,
+  break: parseInt(document.getElementById('breakMin').value) * 60,
+  longBreak: parseInt(document.getElementById('longBreakMin').value) * 60,
+  sessions: parseInt(document.getElementById('sessionsPerCycle').value),
+  notify: document.getElementById('notifyCheck').checked,
+  sound: document.getElementById('soundCheck').checked,
+});
+
+const modeColors = {
+  work: '#e74c3c',
+  break: '#27ae60',
+  longBreak: '#2980b9',
+};
+
+const modeLabels = {
+  work: '集中',
+  break: '休憩',
+  longBreak: '長い休憩',
+};
+
+function setAccent(color) {
+  document.documentElement.style.setProperty('--accent', color);
+}
+
+function updateRing(remaining, total) {
+  const ring = document.getElementById('ringFill');
+  const ratio = total > 0 ? remaining / total : 1;
+  ring.style.strokeDasharray = CIRCUMFERENCE;
+  ring.style.strokeDashoffset = CIRCUMFERENCE * (1 - ratio);
+}
+
+function formatTime(s) {
+  const m = Math.floor(s / 60).toString().padStart(2, '0');
+  const sec = (s % 60).toString().padStart(2, '0');
+  return `${m}:${sec}`;
+}
+
+function render() {
+  document.getElementById('timeDisplay').textContent = formatTime(state.remaining);
+  document.title = `${formatTime(state.remaining)} — ${modeLabels[state.mode]}`;
+  document.getElementById('sessionLabel').textContent =
+    state.mode === 'work' ? `セッション ${state.session}` : modeLabels[state.mode];
+  updateRing(state.remaining, state.total);
+  document.getElementById('startBtn').textContent = state.running ? '⏸' : '▶';
+  renderDots();
+  renderHistory();
+}
+
+function renderDots() {
+  const sessions = cfg().sessions;
+  const container = document.getElementById('sessionDots');
+  container.innerHTML = '';
+  for (let i = 0; i < sessions; i++) {
+    const d = document.createElement('div');
+    d.className = 'dot' + (i < state.session - 1 || (i === state.session - 1 && state.mode !== 'work') ? ' done' : '');
+    container.appendChild(d);
+  }
+}
+
+function renderHistory() {
+  const el = document.getElementById('historyText');
+  if (state.completedToday > 0) {
+    el.textContent = `今日の完了セッション: ${state.completedToday} 🍅`;
+  } else {
+    el.textContent = '';
+  }
+}
+
+function setMode(mode) {
+  state.mode = mode;
+  clearInterval(state.timer);
+  state.running = false;
+  const secs = cfg()[mode];
+  state.remaining = secs;
+  state.total = secs;
+  setAccent(modeColors[mode]);
+  document.querySelectorAll('.tab').forEach(t => {
+    t.classList.toggle('active', t.dataset.mode === mode);
+  });
+  render();
+}
+
+function tick() {
+  if (state.remaining <= 0) {
+    clearInterval(state.timer);
+    state.running = false;
+    onComplete();
+    return;
+  }
+  state.remaining--;
+  render();
+}
+
+function onComplete() {
+  playSound();
+  sendNotification();
+
+  if (state.mode === 'work') {
+    state.completedToday++;
+    const c = cfg();
+    if (state.session >= c.sessions) {
+      state.session = 1;
+      setMode('longBreak');
+    } else {
+      state.session++;
+      setMode('break');
+    }
+  } else {
+    setMode('work');
+  }
+}
+
+function toggleStart() {
+  if (state.running) {
+    clearInterval(state.timer);
+    state.running = false;
+    render();
+  } else {
+    if (state.remaining === 0) {
+      const secs = cfg()[state.mode];
+      state.remaining = secs;
+      state.total = secs;
+    }
+    state.running = true;
+    state.timer = setInterval(tick, 1000);
+    render();
+  }
+}
+
+function reset() {
+  clearInterval(state.timer);
+  state.running = false;
+  const secs = cfg()[state.mode];
+  state.remaining = secs;
+  state.total = secs;
+  render();
+}
+
+function skip() {
+  clearInterval(state.timer);
+  state.running = false;
+  onComplete();
+}
+
+// Sound using Web Audio API
+let audioCtx;
+function playSound() {
+  if (!cfg().sound) return;
+  if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  [0, 0.15, 0.3].forEach((delay, i) => {
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+    osc.frequency.value = i === 2 ? 880 : 660;
+    gain.gain.setValueAtTime(0.3, audioCtx.currentTime + delay);
+    gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + delay + 0.4);
+    osc.start(audioCtx.currentTime + delay);
+    osc.stop(audioCtx.currentTime + delay + 0.4);
+  });
+}
+
+function sendNotification() {
+  if (!cfg().notify) return;
+  if (Notification.permission === 'granted') {
+    new Notification('🍅 ポモドーロ', {
+      body: state.mode === 'work' ? '集中時間が終わりました！休憩しましょう。' : '休憩終了！集中しましょう。',
+      icon: 'data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><text y=".9em" font-size="90">🍅</text></svg>',
+    });
+  } else if (Notification.permission !== 'denied') {
+    Notification.requestPermission();
+  }
+}
+
+// Event listeners
+document.getElementById('startBtn').addEventListener('click', () => {
+  if (audioCtx === undefined && cfg().sound) {
+    audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  }
+  if (cfg().notify && Notification.permission === 'default') {
+    Notification.requestPermission();
+  }
+  toggleStart();
+});
+
+document.getElementById('resetBtn').addEventListener('click', reset);
+document.getElementById('skipBtn').addEventListener('click', skip);
+
+document.querySelectorAll('.tab').forEach(tab => {
+  tab.addEventListener('click', () => {
+    clearInterval(state.timer);
+    state.running = false;
+    setMode(tab.dataset.mode);
+  });
+});
+
+document.getElementById('settingsToggle').addEventListener('click', () => {
+  document.getElementById('settingsPanel').classList.toggle('open');
+});
+
+['workMin', 'breakMin', 'longBreakMin', 'sessionsPerCycle'].forEach(id => {
+  document.getElementById(id).addEventListener('change', () => {
+    if (!state.running) reset();
+    renderDots();
+  });
+});
+
+// Init
+setAccent(modeColors.work);
+const initSecs = cfg().work;
+state.remaining = initSecs;
+state.total = initSecs;
+render();
+</script>
+</body>
+</html>
